@@ -1,0 +1,40 @@
+# Frontend dependencies
+frontend/node_modules/
+
+# Build files
+frontend/dist/
+frontend/build/
+
+# Python environment
+backend/venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env.local
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Archives
+*.zip
+*.rar
+*.7z
+
+# Editor and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/BidWise.zip
+/copy bidwise.zip
