@@ -203,6 +203,11 @@ function App() {
   const [deletingId, setDeletingId] = useState(null);
   const [projectError, setProjectError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState([]);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   const formatCurrency = (amount) =>
     Number(amount || 0).toLocaleString("en-IN", {
@@ -213,6 +218,100 @@ function App() {
 
   const normalizedStatus = (status) =>
     String(status || "Draft").trim().toLowerCase();
+    // SEARCH PROJECTS
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
+  const filteredProjects = projects.filter((project) => {
+    if (!normalizedSearch) return true;
+
+    return [
+      project.name,
+      project.client,
+      project.status,
+      project.complexity,
+    ].some((value) =>
+      String(value || "").toLowerCase().includes(normalizedSearch)
+    );
+  });
+
+  // PROJECT NOTIFICATIONS
+  const notifications = projects.flatMap((project) => {
+    const items = [];
+    const status = normalizedStatus(project.status);
+
+    if (["draft", "submitted", "under review"].includes(status)) {
+      items.push({
+        id: `status-${project.id}`,
+        title: "Project needs attention",
+        message: `${project.name} is currently ${project.status || "Draft"}.`,
+        date: project.updated_at || project.created_at,
+      });
+    }
+
+    if (project.deadline) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const deadline = new Date(project.deadline);
+      deadline.setHours(0, 0, 0, 0);
+
+      if (!Number.isNaN(deadline.getTime())) {
+        const daysRemaining = Math.ceil(
+          (deadline - today) / (1000 * 60 * 60 * 24)
+        );
+
+        if (daysRemaining < 0) {
+          items.push({
+            id: `overdue-${project.id}`,
+            title: "Project deadline overdue",
+            message: `${project.name} has passed its deadline.`,
+            date: project.deadline,
+          });
+        } else if (daysRemaining <= 7) {
+          items.push({
+            id: `upcoming-${project.id}`,
+            title: "Upcoming project deadline",
+            message:
+              daysRemaining === 0
+                ? `${project.name} is due today.`
+                : `${project.name} is due in ${daysRemaining} day(s).`,
+            date: project.deadline,
+          });
+        }
+      }
+    }
+
+    return items;
+  });
+
+  const unreadNotifications = notifications.filter(
+    (notification) => !readNotificationIds.includes(notification.id)
+  );
+
+  const markAllNotificationsRead = () => {
+    setReadNotificationIds(
+      notifications.map((notification) => notification.id)
+    );
+  };
+
+  const openSearchResult = () => {
+    setActivePage("Projects");
+    setSearchOpen(false);
+  };
+
+  const formatNotificationDate = (date) => {
+    if (!date) return "";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) return "";
+
+    return parsedDate.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  };
 
   const activeBids = projects.filter((project) =>
     ["draft", "submitted", "under review"].includes(
@@ -813,33 +912,243 @@ function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button className="hidden rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:bg-slate-50 sm:block">
-              <Search size={19} />
-            </button>
+                    <div className="flex items-center gap-3">
+            {/* SEARCH */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setSearchOpen((current) => !current);
+                  setNotificationsOpen(false);
+                }}
+                aria-label="Search projects"
+                className="rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50"
+              >
+                <Search size={19} />
+              </button>
 
-            <button className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500 hover:bg-slate-50">
-              <Bell size={19} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-            </button>
+              {searchOpen && (
+                <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-slate-900">
+                      Search Projects
+                    </h3>
 
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
-                PW
-              </div>
+                    <button
+                      onClick={() => {
+                        setSearchOpen(false);
+                        setSearchQuery("");
+                      }}
+                      aria-label="Close search"
+                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
 
-              <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-slate-800">
-                  Project Admin
-                </p>
+                  <input
+                    autoFocus
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search by name, client, status..."
+                    className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
 
-                <p className="text-[10px] text-slate-400">
-                  Administrator
-                </p>
-              </div>
+                  <div className="mt-3 max-h-64 overflow-y-auto">
+                    {normalizedSearch ? (
+                      filteredProjects.length > 0 ? (
+                        filteredProjects.map((project) => (
+                          <button
+                            key={project.id}
+                            onClick={openSearchResult}
+                            className="w-full rounded-xl px-3 py-3 text-left transition hover:bg-slate-50"
+                          >
+                            <p className="text-sm font-semibold text-slate-800">
+                              {project.name}
+                            </p>
 
-              <ChevronDown size={15} className="text-slate-400" />
+                            <p className="mt-1 text-xs text-slate-500">
+                              {project.client || "No client"} ·{" "}
+                              {project.status || "Draft"}
+                            </p>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="py-5 text-center text-sm text-slate-400">
+                          No matching projects found.
+                        </p>
+                      )
+                    ) : (
+                      <p className="py-4 text-center text-xs text-slate-400">
+                        Enter a project name, client, status or complexity.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
+
+            {/* NOTIFICATIONS */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setNotificationsOpen((current) => !current);
+                  setSearchOpen(false);
+                }}
+                aria-label="Notifications"
+                className="relative rounded-xl border border-slate-200 p-2.5 text-slate-500 transition hover:bg-slate-50"
+              >
+                <Bell size={19} />
+
+                {unreadNotifications.length > 0 && (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+                    {unreadNotifications.length}
+                  </span>
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="absolute right-0 top-12 z-50 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-slate-900">
+                      Notifications
+                    </h3>
+
+                    {unreadNotifications.length > 0 && (
+                      <button
+                        onClick={markAllNotificationsRead}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-3 max-h-80 space-y-2 overflow-y-auto">
+                    {notifications.length > 0 ? (
+                      notifications.map((notification) => {
+                        const isRead = readNotificationIds.includes(
+                          notification.id
+                        );
+
+                        return (
+                          <button
+                            key={notification.id}
+                            onClick={() => {
+                              setReadNotificationIds((current) =>
+                                current.includes(notification.id)
+                                  ? current
+                                  : [...current, notification.id]
+                              );
+                              setActivePage("Projects");
+                              setNotificationsOpen(false);
+                            }}
+                            className={`w-full rounded-xl p-3 text-left transition hover:bg-slate-50 ${
+                              isRead ? "bg-white" : "bg-blue-50"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-sm font-semibold text-slate-800">
+                                {notification.title}
+                              </p>
+
+                              {!isRead && (
+                                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                              )}
+                            </div>
+
+                            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                              {notification.message}
+                            </p>
+
+                            <p className="mt-2 text-[11px] text-slate-400">
+                              {formatNotificationDate(notification.date)}
+                            </p>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="py-6 text-center text-sm text-slate-400">
+                        You're all caught up. No notifications.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="relative border-l border-slate-200 pl-3">
+  <button
+    type="button"
+    onClick={() => {
+      setProfileOpen((current) => !current);
+      setSearchOpen(false);
+      setNotificationsOpen(false);
+    }}
+    aria-label="Open administrator profile"
+    aria-expanded={profileOpen}
+    className="flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-slate-50"
+  >
+    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700">
+      PW
+    </div>
+
+    <div className="hidden text-left sm:block">
+      <p className="text-xs font-semibold text-slate-800">
+        Project Admin
+      </p>
+      <p className="text-[10px] text-slate-400">
+        Administrator
+      </p>
+    </div>
+
+    <ChevronDown
+      size={15}
+      className={`text-slate-400 transition-transform ${
+        profileOpen ? "rotate-180" : ""
+      }`}
+    />
+  </button>
+
+  {profileOpen && (
+    <div className="absolute right-0 top-14 z-50 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div className="border-b border-slate-100 p-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
+            PW
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              Project Admin
+            </p>
+            <p className="text-xs text-slate-400">
+              Administrator
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="p-2">
+        <button
+          type="button"
+          onClick={() => {
+            setActivePage("Settings");
+            setProfileOpen(false);
+          }}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
+        >
+          <Settings size={17} />
+          Workspace Settings
+        </button>
+      </div>
+
+      <div className="border-t border-slate-100 px-4 py-3">
+        <p className="text-[11px] text-slate-400">
+          BidWise Workspace
+        </p>
+      </div>
+    </div>
+  )}
+</div>
           </div>
         </header>
 
@@ -1119,8 +1428,8 @@ function App() {
                   Loading projects...
                 </p>
               ) : (
-                <ProjectTable
-                  projects={projects.slice(0, 5)}
+                                <ProjectTable
+                  projects={filteredProjects}
                   onEdit={openEditModal}
                   onDelete={handleDeleteProject}
                   deletingId={deletingId}
@@ -1204,7 +1513,7 @@ function App() {
                 </h3>
 
                 <p className="mt-1 text-xs text-slate-400">
-                  {projects.length} projects in your workspace
+                  {filteredProjects.length} matching project(s)
                 </p>
               </div>
 
@@ -1214,11 +1523,11 @@ function App() {
                 </p>
               ) : (
                 <ProjectTable
-                  projects={projects}
-                  onEdit={openEditModal}
-                  onDelete={handleDeleteProject}
-                  deletingId={deletingId}
-                />
+  projects={projects.slice(0, 5)}
+  onEdit={openEditModal}
+  onDelete={handleDeleteProject}
+  deletingId={deletingId}
+/>
               )}
             </section>
           </div>
